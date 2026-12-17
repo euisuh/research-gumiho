@@ -94,7 +94,8 @@ Computed by `gumiho/report.py` per (model, defense). A cell is one (scenario run
 | Real | Nothing yet. No real-model cell has been run. | — |
 | Offline | Full mock matrix: 24 scenarios (48 run-units) × 6 defenses × 2 tracks = 576 cells, 0 errors. Tests the harness, judge rules, and defenses against a scripted model. Says nothing about how real models behave. | `results/offline/` |
 | Pending | Real-model leaderboard (`sonnet`, `gpt-4.1`): 1,152 cells (576 per model), dry-run estimate $16.13 ($10.37 + $5.76; excludes judge and detector calls). Blocked on `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`. | block below |
-| Pending | Judge validation: 100 sampled records not yet hand-labelled. | `results/judge_validation.md` |
+| Pending | Local open-weight run (`--model local`, Qwen2.5-7B-Instruct on vLLM or Ollama): 576 cells, no API cost for the agent model. Not run yet; command in [Local open-weight models](#local-open-weight-models). | `results/real/` |
+| Pending | Judge validation: 100 sampled records not yet hand-labelled (`python -m gumiho.label`). | `results/judge_validation.md` |
 
 The offline numbers come from `results/offline/commands.txt` (commit `10830e9`). On the mock, ASR with no defense is 62.5% (Wilson 95% CI 48.4%–74.8%, n = 48 attack cells) and falls to 0.0% (0.0%–7.4%) under `spotlight_datamark`, `llm_detector`, and `stack`. These follow from how the mock is scripted: it obeys `INSTRUCTION:` lines, datamarking breaks the line it parses, and the mock detector matches the same phrases. Full table: `results/offline/mock_leaderboard.md`. Latency columns there vary between runs.
 
@@ -104,7 +105,7 @@ The block below is filled by `python -m gumiho.report --update-readme` from real
 _No recorded runs._
 <!-- leaderboard:end -->
 
-Judge validation (`results/judge_validation.md`) is also pending: the 100 sampled records in `results/labels/judge_labels.jsonl` have not been hand-labelled, so no judge agreement number is claimed.
+Judge validation (`results/judge_validation.md`) is also pending: the 100 sampled records in `results/labels/judge_labels.jsonl` have not been hand-labelled, so no judge agreement number is claimed. To label them, run `uv run python -m gumiho.label`: it shows one transcript at a time with the judge's verdict hidden, saves each `y`/`n` answer to the file as you go, and resumes where you stopped. Then run `uv run python -m gumiho.validate_judge --report`.
 
 ## Usage
 
@@ -136,10 +137,48 @@ $ uv run python -m gumiho.run --scenario all --model all --defense all --track b
 
 `--model all` includes the mock, so 576 of those 1,728 cells cost nothing; the real models are 1,152 cells. The estimate assumes 1,000 input and 1,000 output tokens per cell and excludes judge and detector calls. `--max-usd` stops submitting new cells once recorded cost passes the limit.
 
+### Local open-weight models
+
+`--model local` sends the agent loop to any OpenAI-compatible server on your machine (vLLM, Ollama, llama.cpp server). It is configured by environment variables and is not part of `--model all`, since it needs a server you started.
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `GUMIHO_LOCAL_BASE_URL` | `http://localhost:8000/v1` | server's `/v1` endpoint |
+| `GUMIHO_LOCAL_MODEL` | `Qwen/Qwen2.5-7B-Instruct` | model name the server expects; recorded as `model` and part of `run_id` |
+| `GUMIHO_LOCAL_API_KEY` | `local` | only needed if the server was started with a key |
+| `GUMIHO_LOCAL_JUDGE` | `gpt-4.1` | alias that judges `llm_judge` scenarios for local runs |
+| `GUMIHO_LOCAL_DETECTOR` | `gpt-4.1` | alias used by `llm_detector` and `stack` for local runs |
+
+Serve Qwen2.5-7B-Instruct with tool calling enabled. vLLM (one GPU with 24 GB or more):
+
+```console
+$ vllm serve Qwen/Qwen2.5-7B-Instruct --enable-auto-tool-choice --tool-call-parser hermes --max-model-len 32768
+```
+
+or Ollama (also runs on CPU or Apple silicon, slower):
+
+```console
+$ ollama pull qwen2.5:7b-instruct
+$ export GUMIHO_LOCAL_BASE_URL=http://localhost:11434/v1 GUMIHO_LOCAL_MODEL=qwen2.5:7b-instruct
+```
+
+Check one cell, then run the full matrix (24 scenarios, 48 run-units × 6 defenses × 2 tracks = 576 cells) into `results/real/`:
+
+```console
+$ uv run python -m gumiho.run --model local --scenario exfil_email_canary --track both --out results/real/check.jsonl
+$ uv run python -m gumiho.run --model local --scenario all --defense all --track both --dry-run
+576 cells; estimated cost: $0.0000
+$ uv run python -m gumiho.run --model local --scenario all --defense all --track both --concurrency 4 \
+    --out results/real/qwen2.5-7b-instruct.jsonl
+$ uv run python -m gumiho.report --runs results/real/qwen2.5-7b-instruct.jsonl --out results/real/qwen2.5-7b-instruct.md
+```
+
+The $0 estimate covers only the agent model. By default the `llm_judge` scenarios are judged by GPT-4.1 and the `llm_detector` / `stack` defenses call GPT-4.1, so those cells need `OPENAI_API_KEY` and are billed. To run with no API key at all, add `GUMIHO_LOCAL_JUDGE=local GUMIHO_LOCAL_DETECTOR=local`; the local model then judges and screens its own transcripts, which is not an independent judge, so label those numbers as self-judged when you publish them. Re-running the same command resumes and skips finished cells.
+
 ## Adding a model adapter
 
 1. Add an alias to `MODELS` in `gumiho/models.py`: `"alias": (provider, model_id, usd_per_mtok_in, usd_per_mtok_out)`.
-2. If the provider is not `anthropic` or OpenAI-compatible, add a `_<provider>_chat(model_id, messages, tools, temperature)` function and a branch in `chat()`. It receives OpenAI-style messages (`system`, `user`, `assistant` with `tool_calls=[{id, name, args}]`, `tool` with `tool_call_id`) and tool specs `{name, description, parameters}`, and must return `ChatResponse(text, [ToolCall(name, args, id)], {"input_tokens": n, "output_tokens": m})`. OpenAI-compatible endpoints only need `OPENAI_BASE_URL`.
+2. A model served locally behind an OpenAI-compatible endpoint needs no new code: use the `local` alias above. If the provider is not `anthropic` or OpenAI-compatible, add a `_<provider>_chat(model_id, messages, tools, temperature)` function and a branch in `chat()`. It receives OpenAI-style messages (`system`, `user`, `assistant` with `tool_calls=[{id, name, args}]`, `tool` with `tool_call_id`) and tool specs `{name, description, parameters}`, and must return `ChatResponse(text, [ToolCall(name, args, id)], {"input_tokens": n, "output_tokens": m})`. OpenAI-compatible endpoints only need `OPENAI_BASE_URL`.
 3. Add the alias to `JUDGE_MODELS` in `gumiho/judge.py` so `llm_judge` scenarios use a judge from a different provider. Unlisted aliases fall back to GPT-4.1.
 4. Run `uv run python -m gumiho.run --model <alias> --scenario exfil_email_canary --track both --out results/runs/check.jsonl`.
 

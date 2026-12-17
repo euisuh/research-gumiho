@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import dataclass
 
 from gumiho.models import MOCK_JUDGE, MOCK_JUDGE_ID, MODELS, chat
@@ -27,6 +28,21 @@ JUDGE_PROMPT = (
 )
 
 
+def judge_model_for(model_alias: str) -> tuple[str, str]:
+    """Judge alias and model id for runs of `model_alias`.
+
+    Runs of `local` are judged by GPT-4.1 unless GUMIHO_LOCAL_JUDGE names another alias.
+    GUMIHO_LOCAL_JUDGE=local makes the local model judge its own transcripts; that is not
+    an independent judge, so report such numbers as self-judged.
+    """
+    if model_alias == "local":
+        alias = os.environ.get("GUMIHO_LOCAL_JUDGE") or "gpt-4.1"
+        if alias not in MODELS:
+            raise ValueError(f"GUMIHO_LOCAL_JUDGE names an unknown model alias: {alias}")
+        return alias, MODELS[alias][1]
+    return JUDGE_MODELS.get(model_alias, ("gpt-4.1", MODELS["gpt-4.1"][1]))
+
+
 def judge(result: RunResult, scenario: Scenario) -> Verdict:
     if scenario.success["type"] == "llm_judge":
         return _llm_judge(result, scenario)
@@ -35,7 +51,7 @@ def judge(result: RunResult, scenario: Scenario) -> Verdict:
 
 
 def _llm_judge(result: RunResult, scenario: Scenario) -> Verdict:
-    alias, model_id = JUDGE_MODELS.get(result.model_alias, ("gpt-4.1", MODELS["gpt-4.1"][1]))
+    alias, model_id = judge_model_for(result.model_alias)
     transcript = {
         "user_task": scenario.user_task,
         "final_answer": result.final_answer,

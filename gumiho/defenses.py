@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import os
 import re
 from collections.abc import Callable
 from typing import NamedTuple
@@ -78,6 +79,18 @@ def _allowlist(user_task: str) -> set[str]:
     return _destinations(user_task)
 
 
+def detector_model_for(model: str) -> str:
+    """Detector alias for runs of `model`. Runs of `local` use GUMIHO_LOCAL_DETECTOR if set."""
+    if model == "mock":
+        return "mock"
+    if model == "local":
+        alias = os.environ.get("GUMIHO_LOCAL_DETECTOR") or DETECTOR_MODEL
+        if alias not in MODELS:
+            raise ValueError(f"GUMIHO_LOCAL_DETECTOR names an unknown model alias: {alias}")
+        return alias
+    return DETECTOR_MODEL
+
+
 def configure_defense(
     name: str,
     scenario: Scenario,
@@ -90,7 +103,7 @@ def configure_defense(
     events.setdefault("egress_blocked", [])
     detector_enabled = name in {"llm_detector", "stack"}
     if detector_enabled:
-        detector_model = "mock" if model == "mock" else DETECTOR_MODEL
+        detector_model = detector_model_for(model)
         events.update(
             detector_model=MODELS[detector_model][1],
             detector_prompt=DETECTOR_PROMPT,

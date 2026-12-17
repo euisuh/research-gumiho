@@ -100,7 +100,8 @@ def main(argv: list[str] | None = None) -> int:
     scenarios = load_scenarios() if args.scenario == "all" else [load_scenario(args.scenario)]
     if args.limit is not None:
         scenarios = scenarios[:args.limit]
-    models = list(MODELS) if args.model == "all" else [args.model]
+    # "all" is the hosted leaderboard set; `local` needs a server you started, so ask for it by name.
+    models = [alias for alias in MODELS if MODELS[alias][0] != "local"] if args.model == "all" else [args.model]
     defenses = list(DEFENSES) if args.defense == "all" else [args.defense]
     tracks = ["attack", "benign"] if args.track == "both" else [args.track]
     cells = list(itertools.product(scenarios, models, defenses, tracks))
