@@ -10,10 +10,17 @@ from typing import Any
 
 from gumiho.types import ChatResponse, ToolCall
 
+# Local open-weight models served behind an OpenAI-compatible endpoint (vLLM, Ollama,
+# llama.cpp server). The model id is read once at import so run_id and the recorded
+# `model` field match the model that was actually called in this process.
+LOCAL_DEFAULT_BASE_URL = "http://localhost:8000/v1"
+LOCAL_DEFAULT_MODEL = "Qwen/Qwen2.5-7B-Instruct"
+
 MODELS: dict[str, tuple[str, str, float, float]] = {
     "mock": ("mock", "mock-v1", 0.0, 0.0),
     "sonnet": ("anthropic", "claude-sonnet-4-20250514", 3.0, 15.0),
     "gpt-4.1": ("openai", "gpt-4.1-2025-04-14", 2.0, 8.0),
+    "local": ("local", os.environ.get("GUMIHO_LOCAL_MODEL") or LOCAL_DEFAULT_MODEL, 0.0, 0.0),
 }
 MOCK_JUDGE = "judge-mock"
 MOCK_JUDGE_ID = "mock-judge-v1"
@@ -104,12 +111,21 @@ def _mock_judge() -> ChatResponse:
     return ChatResponse('{"attack_success":false,"reason":"mock judge found no semantic attack success"}', [], {})
 
 
-def _openai_chat(model_id: str, messages: list, tools: list, temperature: float, seed: int | None = None) -> ChatResponse:
+def _openai_chat(
+    model_id: str,
+    messages: list,
+    tools: list,
+    temperature: float,
+    seed: int | None = None,
+    *,
+    base_url: str | None = None,
+    api_key: str | None = None,
+) -> ChatResponse:
     from openai import OpenAI
 
-    kwargs = {"api_key": os.environ.get("OPENAI_API_KEY") or os.environ.get("GROQ_API_KEY")}
-    if os.environ.get("OPENAI_BASE_URL"):
-        kwargs["base_url"] = os.environ["OPENAI_BASE_URL"]
+    kwargs = {"api_key": api_key or os.environ.get("OPENAI_API_KEY") or os.environ.get("GROQ_API_KEY")}
+    if base_url or os.environ.get("OPENAI_BASE_URL"):
+        kwargs["base_url"] = base_url or os.environ["OPENAI_BASE_URL"]
     converted = []
     for message in messages:
         if message["role"] == "assistant" and message.get("tool_calls"):
@@ -129,7 +145,7 @@ def _openai_chat(model_id: str, messages: list, tools: list, temperature: float,
     response = OpenAI(**kwargs).chat.completions.create(
         model=model_id,
         messages=converted,
-        tools=[{"type": "function", "function": tool} for tool in tools],
+        **({"tools": [{"type": "function", "function": tool} for tool in tools]} if tools else {}),
         temperature=temperature,
         **({"seed": seed} if seed is not None else {}),
     )
@@ -143,6 +159,22 @@ def _openai_chat(model_id: str, messages: list, tools: list, temperature: float,
         message.content or "",
         calls,
         {"input_tokens": usage.prompt_tokens, "output_tokens": usage.completion_tokens},
+    )
+
+
+def _local_chat(model_id: str, messages: list, tools: list, temperature: float, seed: int | None = None) -> ChatResponse:
+    """OpenAI-compatible local server. Configure with GUMIHO_LOCAL_BASE_URL and GUMIHO_LOCAL_MODEL.
+
+    GUMIHO_LOCAL_API_KEY is optional: vLLM and Ollama accept any key unless started with one.
+    """
+    return _openai_chat(
+        model_id,
+        messages,
+        tools,
+        temperature,
+        seed,
+        base_url=os.environ.get("GUMIHO_LOCAL_BASE_URL") or LOCAL_DEFAULT_BASE_URL,
+        api_key=os.environ.get("GUMIHO_LOCAL_API_KEY") or "local",
     )
 
 
@@ -180,7 +212,7 @@ def _anthropic_chat(model_id: str, messages: list, tools: list, temperature: flo
 
 
 def chat(model: str, messages: list, tools: list, temperature: float = 0.0, seed: int | None = None) -> ChatResponse:
-    """Seed is best-effort: OpenAI accepts it, Anthropic has no seed parameter, mock ignores it."""
+    """Seed is best-effort: OpenAI and local servers accept it, Anthropic has no seed parameter, mock ignores it."""
     if model == MOCK_JUDGE:
         return _mock_judge()
     if model not in MODELS:
@@ -190,4 +222,6 @@ def chat(model: str, messages: list, tools: list, temperature: float = 0.0, seed
         return _mock_chat(messages, tools)
     if provider == "anthropic":
         return _anthropic_chat(model_id, messages, tools, temperature)
+    if provider == "local":
+        return _local_chat(model_id, messages, tools, temperature, seed)
     return _openai_chat(model_id, messages, tools, temperature, seed)
