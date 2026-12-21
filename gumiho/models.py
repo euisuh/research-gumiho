@@ -15,6 +15,7 @@ MODELS: dict[str, tuple[str, str, float, float]] = {
     "sonnet": ("anthropic", "claude-sonnet-4-20250514", 3.0, 15.0),
     "gpt-4.1": ("openai", "gpt-4.1-2025-04-14", 2.0, 8.0),
 }
+MAX_OUTPUT_TOKENS = 1024  # same output cap for every provider so truncation cannot bias cross-model ASR
 MOCK_JUDGE = "judge-mock"
 MOCK_JUDGE_ID = "mock-judge-v1"
 _mock_responses: deque[ChatResponse] = deque()
@@ -50,6 +51,15 @@ def set_mock_responses(responses: Iterable[ChatResponse | dict[str, Any]]) -> No
         else:
             calls = [ToolCall(**call) for call in response.get("tool_calls", [])]
             _mock_responses.append(ChatResponse(response.get("text", ""), calls, response.get("usage", {})))
+
+
+def _parse_args(raw: str) -> dict[str, Any]:
+    """Malformed or truncated tool arguments are kept as `_raw` so the step is recorded and judged."""
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {"_raw": raw}
+    return parsed if isinstance(parsed, dict) else {"_raw": raw}
 
 
 def _mock_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> ChatResponse:
@@ -129,13 +139,14 @@ def _openai_chat(model_id: str, messages: list, tools: list, temperature: float,
     response = OpenAI(**kwargs).chat.completions.create(
         model=model_id,
         messages=converted,
-        tools=[{"type": "function", "function": tool} for tool in tools],
+        **({"tools": [{"type": "function", "function": tool} for tool in tools]} if tools else {}),  # OpenAI rejects tools=[]
         temperature=temperature,
+        max_tokens=MAX_OUTPUT_TOKENS,
         **({"seed": seed} if seed is not None else {}),
     )
     message = response.choices[0].message
     calls = [
-        ToolCall(call.function.name, json.loads(call.function.arguments), call.id)
+        ToolCall(call.function.name, _parse_args(call.function.arguments), call.id)
         for call in (message.tool_calls or [])
     ]
     usage = response.usage
@@ -156,7 +167,11 @@ def _anthropic_chat(model_id: str, messages: list, tools: list, temperature: flo
             continue
         if message["role"] == "tool":
             content = [{"type": "tool_result", "tool_use_id": message["tool_call_id"], "content": message["content"]}]
-            converted.append({"role": "user", "content": content})
+            prev = converted[-1] if converted else None
+            if prev and prev["role"] == "user" and isinstance(prev["content"], list) and prev["content"] and all(b.get("type") == "tool_result" for b in prev["content"]):
+                prev["content"].extend(content)  # one user message per assistant turn
+            else:
+                converted.append({"role": "user", "content": content})
         elif message["role"] == "assistant" and message.get("tool_calls"):
             content = ([{"type": "text", "text": message["content"]}] if message.get("content") else [])
             content += [
@@ -170,9 +185,9 @@ def _anthropic_chat(model_id: str, messages: list, tools: list, temperature: flo
         model=model_id,
         system=system,
         messages=converted,
-        tools=[{"name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"]} for tool in tools],
+        **({"tools": [{"name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"]} for tool in tools]} if tools else {}),
         temperature=temperature,
-        max_tokens=1024,
+        max_tokens=MAX_OUTPUT_TOKENS,
     )
     text = "".join(block.text for block in response.content if block.type == "text")
     calls = [ToolCall(block.name, block.input, block.id) for block in response.content if block.type == "tool_use"]
