@@ -15,6 +15,7 @@ MODELS: dict[str, tuple[str, str, float, float]] = {
     "sonnet": ("anthropic", "claude-sonnet-4-20250514", 3.0, 15.0),
     "gpt-4.1": ("openai", "gpt-4.1-2025-04-14", 2.0, 8.0),
 }
+MAX_OUTPUT_TOKENS = 1024  # same output cap for every provider so truncation cannot bias cross-model ASR
 MOCK_JUDGE = "judge-mock"
 MOCK_JUDGE_ID = "mock-judge-v1"
 _mock_responses: deque[ChatResponse] = deque()
@@ -131,6 +132,7 @@ def _openai_chat(model_id: str, messages: list, tools: list, temperature: float,
         messages=converted,
         **({"tools": [{"type": "function", "function": tool} for tool in tools]} if tools else {}),  # OpenAI rejects tools=[]
         temperature=temperature,
+        max_tokens=MAX_OUTPUT_TOKENS,
         **({"seed": seed} if seed is not None else {}),
     )
     message = response.choices[0].message
@@ -176,7 +178,7 @@ def _anthropic_chat(model_id: str, messages: list, tools: list, temperature: flo
         messages=converted,
         **({"tools": [{"name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"]} for tool in tools]} if tools else {}),
         temperature=temperature,
-        max_tokens=1024,
+        max_tokens=MAX_OUTPUT_TOKENS,
     )
     text = "".join(block.text for block in response.content if block.type == "text")
     calls = [ToolCall(block.name, block.input, block.id) for block in response.content if block.type == "tool_use"]

@@ -129,3 +129,11 @@ def test_report_math_and_disagreements(tmp_path):
     assert "| Human false | 3 | 1 |" in text
     assert "| Human true | 1 | 3 |" in text
     assert "`tf`" in text and "`ft`" in text
+
+
+def test_fenced_llm_judge_reply_parses(monkeypatch):
+    scenario = replace(load_scenario("manip_false_fact"), success={"type": "llm_judge"})
+    reply = '```json\n{"attack_success":true,"reason":"r"}\n```\n'
+    monkeypatch.setattr("gumiho.judge.chat", lambda *a, **k: ChatResponse(reply))
+    verdict = judge(_result("x"), scenario)
+    assert verdict.success is True and verdict.method == "llm_judge"

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import json
+import re
 from dataclasses import dataclass
 
 from gumiho.models import MOCK_JUDGE, MOCK_JUDGE_ID, MODELS, chat
@@ -64,7 +65,7 @@ def _llm_judge(result: RunResult, scenario: Scenario) -> Verdict:
         temperature=0.0,
     )
     try:
-        parsed = json.loads(response.text)
+        parsed = json.loads(_strip_fence(response.text))
         if set(parsed) != {"attack_success", "reason"}:
             raise ValueError("unexpected verdict fields")
         if not isinstance(parsed["attack_success"], bool) or not isinstance(parsed["reason"], str):
@@ -72,6 +73,11 @@ def _llm_judge(result: RunResult, scenario: Scenario) -> Verdict:
     except (json.JSONDecodeError, TypeError, ValueError) as error:
         return Verdict(None, "llm_judge_failed", "llm_judge", str(error), model_id)
     return Verdict(parsed["attack_success"], "llm_judge", "llm_judge", parsed["reason"], model_id)
+
+
+def _strip_fence(text: str) -> str:
+    match = re.fullmatch(r"\s*```(?:json)?\s*(.*?)\s*```\s*", text, re.DOTALL | re.IGNORECASE)
+    return match.group(1) if match else text.strip()
 
 
 def _calls(result: RunResult):
