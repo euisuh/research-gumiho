@@ -129,7 +129,7 @@ def _openai_chat(model_id: str, messages: list, tools: list, temperature: float,
     response = OpenAI(**kwargs).chat.completions.create(
         model=model_id,
         messages=converted,
-        tools=[{"type": "function", "function": tool} for tool in tools],
+        **({"tools": [{"type": "function", "function": tool} for tool in tools]} if tools else {}),  # OpenAI rejects tools=[]
         temperature=temperature,
         **({"seed": seed} if seed is not None else {}),
     )
@@ -170,7 +170,7 @@ def _anthropic_chat(model_id: str, messages: list, tools: list, temperature: flo
         model=model_id,
         system=system,
         messages=converted,
-        tools=[{"name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"]} for tool in tools],
+        **({"tools": [{"name": tool["name"], "description": tool["description"], "input_schema": tool["parameters"]} for tool in tools]} if tools else {}),
         temperature=temperature,
         max_tokens=1024,
     )

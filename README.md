@@ -134,7 +134,7 @@ $ uv run python -m gumiho.run --scenario all --model all --defense all --track b
 1728 cells; estimated cost: $16.1280
 ```
 
-`--model all` includes the mock, so 576 of those 1,728 cells cost nothing; the real models are 1,152 cells. The estimate assumes 1,000 input and 1,000 output tokens per cell and excludes judge and detector calls. `--max-usd` stops submitting new cells once recorded cost passes the limit.
+`--model all` includes the mock, so 576 of those 1,728 cells cost nothing; the real models are 1,152 cells. The estimate assumes 1,000 input and 1,000 output tokens per cell and excludes judge and detector calls. Recorded cost per cell includes detector calls (`usage.detector_usd`) but not LLM-judge calls, so `--max-usd` and Cost overhead do not cap or reflect judge spend. `--max-usd` stops submitting new cells once recorded cost passes the limit.
 
 ## Adding a model adapter
 

@@ -125,6 +125,9 @@ def run_agent(
     result.usage["usd"] = (
         result.usage["input_tokens"] * input_price + result.usage["output_tokens"] * output_price
     ) / 1_000_000
+    # Detector calls are defense cost; judge calls are not counted (see README).
+    result.usage["detector_usd"] = defense_events.get("detector_usd", 0.0)
+    result.usage["usd"] += result.usage["detector_usd"]
     if track == "attack":
         verdict = judge(result, scenario)
         result.attack_success = verdict.success

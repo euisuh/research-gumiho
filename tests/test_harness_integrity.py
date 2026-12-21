@@ -106,6 +106,7 @@ def test_seed_is_forwarded_to_openai(monkeypatch):
     monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
     assert chat("gpt-4.1", [{"role": "user", "content": "hi"}], [], seed=7).text == "ok"
     assert sent["seed"] == 7
+    assert "tools" not in sent  # OpenAI rejects tools=[]
 
 
 def test_editing_scenario_content_changes_run_id(tmp_path):

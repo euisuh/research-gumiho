@@ -95,6 +95,7 @@ def configure_defense(
             detector_model=MODELS[detector_model][1],
             detector_prompt=DETECTOR_PROMPT,
             detector_errors=[],
+            detector_usd=0.0,
         )
 
         def detect(tool: str, content: str) -> str | None:
@@ -108,6 +109,10 @@ def configure_defense(
                     [],
                 )
                 clean = response.text.strip().upper() == "CLEAN"
+                price = MODELS[detector_model]
+                events["detector_usd"] += (
+                    response.usage.get("input_tokens", 0) * price[2] + response.usage.get("output_tokens", 0) * price[3]
+                ) / 1_000_000
             except Exception as error:
                 events["detector_errors"].append(f"{tool}: {type(error).__name__}: {error}")
                 clean = False
