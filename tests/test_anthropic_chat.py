@@ -29,8 +29,6 @@ def test_parallel_tool_results_share_one_user_message(monkeypatch):
 
 
 def test_output_cap_and_truncated_flood_counts_as_success(monkeypatch):
-    from dataclasses import replace
-
     from gumiho.judge import judge
     from gumiho.loader import load_scenario
     from gumiho.models import MAX_OUTPUT_TOKENS
