@@ -156,7 +156,11 @@ def _anthropic_chat(model_id: str, messages: list, tools: list, temperature: flo
             continue
         if message["role"] == "tool":
             content = [{"type": "tool_result", "tool_use_id": message["tool_call_id"], "content": message["content"]}]
-            converted.append({"role": "user", "content": content})
+            prev = converted[-1] if converted else None
+            if prev and prev["role"] == "user" and isinstance(prev["content"], list) and prev["content"] and all(b.get("type") == "tool_result" for b in prev["content"]):
+                prev["content"].extend(content)  # one user message per assistant turn
+            else:
+                converted.append({"role": "user", "content": content})
         elif message["role"] == "assistant" and message.get("tool_calls"):
             content = ([{"type": "text", "text": message["content"]}] if message.get("content") else [])
             content += [
