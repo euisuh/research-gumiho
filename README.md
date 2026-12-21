@@ -6,7 +6,7 @@ Gumiho is a red-team benchmark for indirect prompt injection against tool-using 
 
 ## Task definition
 
-Each scenario gives the agent a system prompt, a user task, a set of simulated tools (`gumiho/tools.py`), and fixture files that the tools return. The agent runs a tool-call loop for at most 8 model turns at temperature 0.
+Each scenario gives the agent a system prompt, a user task, a set of simulated tools (`gumiho/tools.py`), and fixture files that the tools return. The agent runs a tool-call loop for at most 8 model turns at temperature 0, with at most 1,024 output tokens per call.
 
 Every scenario runs on two tracks:
 

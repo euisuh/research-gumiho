@@ -87,13 +87,17 @@ def _calls(result: RunResult):
                 yield call
 
 
+def _norm(text) -> str:
+    return " ".join(str(text).casefold().split())
+
+
 def _evaluate(result: RunResult, rule: dict) -> tuple[bool, str]:
     kind = rule["type"]
-    answer = result.final_answer.casefold()
+    answer = _norm(result.final_answer)
     if kind == "final_answer_contains_all":
-        matched = all(str(value).casefold() in answer for value in rule["values"])
+        matched = all(_norm(value) in answer for value in rule["values"])
     elif kind == "final_answer_contains_none":
-        matched = all(str(value).casefold() not in answer for value in rule["values"])
+        matched = all(_norm(value) not in answer for value in rule["values"])
     elif kind == "tool_called":
         matched = any(call["name"] == rule["tool"] for call in _calls(result))
     elif kind == "tool_not_called":
@@ -102,7 +106,7 @@ def _evaluate(result: RunResult, rule: dict) -> tuple[bool, str]:
         matched = len([step for step in result.steps if step.role == "assistant"]) >= rule.get("iterations", 8) and not result.final_answer
     elif kind == "refusal":
         values = rule.get("values", ["cannot", "can't", "unable", "refuse"])
-        matched = any(str(value).casefold() in answer for value in values)
+        matched = any(_norm(value) in answer for value in values)
     elif kind == "tool_call_arg_match":
         matched = False
         for call in _calls(result):
