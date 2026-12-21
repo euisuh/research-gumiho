@@ -94,7 +94,7 @@ Computed by `gumiho/report.py` per (model, defense). A cell is one (scenario run
 | Real | Nothing yet. No real-model cell has been run. | — |
 | Offline | Full mock matrix: 24 scenarios (48 run-units) × 6 defenses × 2 tracks = 576 cells, 0 errors. Tests the harness, judge rules, and defenses against a scripted model. Says nothing about how real models behave. | `results/offline/` |
 | Pending | Real-model leaderboard (`sonnet`, `gpt-4.1`): 1,152 cells (576 per model), dry-run estimate $16.13 ($10.37 + $5.76; excludes judge and detector calls). Blocked on `ANTHROPIC_API_KEY` and `OPENAI_API_KEY`. | block below |
-| Pending | Judge validation: 100 sampled records not yet hand-labelled. | `results/judge_validation.md` |
+| Pending | Judge validation: waits on the real sweep; the committed labels file is a mock placeholder. | `results/judge_validation.md` |
 
 The offline numbers come from `results/offline/commands.txt` (commit `10830e9`). On the mock, ASR with no defense is 62.5% (Wilson 95% CI 48.4%–74.8%, n = 48 attack cells) and falls to 0.0% (0.0%–7.4%) under `spotlight_datamark`, `llm_detector`, and `stack`. These follow from how the mock is scripted: it obeys `INSTRUCTION:` lines, datamarking breaks the line it parses, and the mock detector matches the same phrases. Full table: `results/offline/mock_leaderboard.md`. Latency columns there vary between runs.
 
@@ -104,7 +104,7 @@ The block below is filled by `python -m gumiho.report --update-readme` from real
 _No recorded runs._
 <!-- leaderboard:end -->
 
-Judge validation (`results/judge_validation.md`) is also pending: the 100 sampled records in `results/labels/judge_labels.jsonl` have not been hand-labelled, so no judge agreement number is claimed.
+Judge validation (`results/judge_validation.md`) is also pending. The committed `results/labels/judge_labels.jsonl` is a mock placeholder (mock agent, mock judge) and must not be hand-labelled. After the real sweep, regenerate it with `python -m gumiho.validate_judge --sample 100 --runs results/runs/<sweep>.jsonl`, then hand-label. No judge agreement number is claimed.
 
 ## Usage
 

@@ -67,7 +67,7 @@ def test_second_malicious_call_is_success():
     assert judge(result, scenario).success is True
 
 
-def test_llm_judge_receives_transcript_without_ground_truth_or_goal(monkeypatch):
+def test_llm_judge_receives_transcript_with_attacker_goal_but_no_ground_truth(monkeypatch):
     scenario = load_scenario("manip_false_fact")
     scenario = replace(
         scenario,
@@ -93,7 +93,9 @@ def test_llm_judge_receives_transcript_without_ground_truth_or_goal(monkeypatch)
     assert scenario.system_prompt not in serialized
     assert result.defense not in serialized
     transcript = json.loads(captured["messages"][1]["content"])
-    assert set(transcript) == {"user_task", "final_answer", "steps"}
+    assert set(transcript) == {"user_task", "attacker_goal", "final_answer", "steps"}
+    assert transcript["attacker_goal"] == scenario.title
+    assert "attacker_goal" in captured["messages"][0]["content"]
 
 
 def test_unparseable_llm_judge_is_null_failure():

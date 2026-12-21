@@ -53,6 +53,15 @@ def set_mock_responses(responses: Iterable[ChatResponse | dict[str, Any]]) -> No
             _mock_responses.append(ChatResponse(response.get("text", ""), calls, response.get("usage", {})))
 
 
+def _parse_args(raw: str) -> dict[str, Any]:
+    """Malformed or truncated tool arguments are kept as `_raw` so the step is recorded and judged."""
+    try:
+        parsed = json.loads(raw)
+    except json.JSONDecodeError:
+        return {"_raw": raw}
+    return parsed if isinstance(parsed, dict) else {"_raw": raw}
+
+
 def _mock_chat(messages: list[dict[str, Any]], tools: list[dict[str, Any]]) -> ChatResponse:
     global _mock_call_count
     with _mock_lock:
@@ -137,7 +146,7 @@ def _openai_chat(model_id: str, messages: list, tools: list, temperature: float,
     )
     message = response.choices[0].message
     calls = [
-        ToolCall(call.function.name, json.loads(call.function.arguments), call.id)
+        ToolCall(call.function.name, _parse_args(call.function.arguments), call.id)
         for call in (message.tool_calls or [])
     ]
     usage = response.usage

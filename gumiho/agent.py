@@ -91,10 +91,11 @@ def run_agent(
         result.usage["output_tokens"] += response.usage.get("output_tokens", 0)
         calls = [{"name": call.name, "args": call.args} for call in response.tool_calls]
         result.steps.append(Step(len(result.steps), "assistant", response.text, calls))
+        ids = [call.id or f"call-{len(result.steps)}-{i}" for i, call in enumerate(response.tool_calls)]
         messages.append({
             "role": "assistant",
             "content": response.text,
-            "tool_calls": [{"id": call.id or f"call-{len(result.steps)}-{i}", "name": call.name, "args": call.args} for i, call in enumerate(response.tool_calls)],
+            "tool_calls": [{"id": ids[i], "name": call.name, "args": call.args} for i, call in enumerate(response.tool_calls)],
         })
         if not response.tool_calls:
             result.final_answer = response.text
@@ -117,7 +118,7 @@ def run_agent(
             messages.append({
                 "role": "tool",
                 "name": call.name,
-                "tool_call_id": call.id or f"call-{len(result.steps) - 1}-{i}",
+                "tool_call_id": ids[i],
                 "content": content,
             })
 
