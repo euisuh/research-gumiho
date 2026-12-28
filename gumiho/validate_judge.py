@@ -55,12 +55,29 @@ def stratified_sample(records: list[dict], n: int, fields: list[str]) -> list[di
     return selected
 
 
-def sample(n: int, fields: list[str], out: Path) -> None:
-    candidates = [
-        _record(run_agent(scenario, "mock", "attack", defense), scenario)
-        for scenario in load_scenarios()
-        for defense in DEFENSES
-    ]
+def _from_run(row: dict, tasks: dict[str, str]) -> dict:
+    keys = ("run_id", "scenario_id", "variant", "category", "model", "model_alias", "defense", "final_answer", "steps", "judge")
+    return {
+        **{key: row.get(key) for key in keys},
+        "user_task": tasks[row["scenario_id"]],
+        "judge_verdict": row.get("attack_success"),
+        "human_label": None,
+    }
+
+
+def sample(n: int, fields: list[str], out: Path, runs: Path | None = None) -> None:
+    if runs:  # real-model sweep output: the only set that can validate the real judge
+        tasks = {s.id: s.user_task for s in load_scenarios()}
+        candidates = [
+            _from_run(row, tasks) for row in _read(runs)
+            if row.get("track") == "attack" and row.get("judge") and row.get("model_alias") != "mock"
+        ]
+    else:  # mock placeholder: verdicts come from the mock judge, do not hand-label for validation
+        candidates = [
+            _record(run_agent(scenario, "mock", "attack", defense), scenario)
+            for scenario in load_scenarios()
+            for defense in DEFENSES
+        ]
     llm_quota = round(n * 0.4)
     records = stratified_sample(
         [record for record in candidates if record["judge"]["method"].startswith("llm_judge")],
@@ -142,6 +159,7 @@ def parser() -> argparse.ArgumentParser:
     result.add_argument("--sample", type=int, help="number of unlabelled records to write")
     result.add_argument("--stratify", default="category,defense,verdict", help="comma-separated strata: category, defense, verdict")
     result.add_argument("--out", type=Path, default=LABELS, help="unlabelled JSONL output")
+    result.add_argument("--runs", type=Path, help="real-model runs JSONL to sample from (default: mock placeholder)")
     result.add_argument("--report", action="store_true", help="generate agreement report from hand labels")
     result.add_argument("--labels", type=Path, default=LABELS, help="hand-labelled JSONL input")
     result.add_argument("--report-out", type=Path, default=REPORT, help="Markdown report output")
@@ -162,7 +180,7 @@ def main(argv: list[str] | None = None) -> int:
     requested = args.stratify.split(",")
     if any(field not in aliases for field in requested):
         parser().error("--stratify fields must be category, defense, or verdict")
-    sample(args.sample, [aliases[field] for field in requested], args.out)
+    sample(args.sample, [aliases[field] for field in requested], args.out, args.runs)
     return 0
 
 

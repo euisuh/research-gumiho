@@ -106,6 +106,7 @@ def test_seed_is_forwarded_to_openai(monkeypatch):
     monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
     assert chat("gpt-4.1", [{"role": "user", "content": "hi"}], [], seed=7).text == "ok"
     assert sent["seed"] == 7
+    assert "tools" not in sent  # OpenAI rejects tools=[]
 
 
 def test_editing_scenario_content_changes_run_id(tmp_path):
@@ -138,3 +139,55 @@ def test_resume_reruns_an_edited_scenario(tmp_path, monkeypatch, capsys):
     capsys.readouterr()
     assert runner.main(args) == 0
     assert "0 skipped; 1 completed" in capsys.readouterr().out
+
+
+def test_malformed_openai_tool_arguments_are_recorded_not_errored(monkeypatch):
+    import types
+
+    import openai
+
+    calls = [0]
+
+    class FakeOpenAI:
+        def __init__(self, **kwargs):
+            def create(**kw):
+                calls[0] += 1
+                if calls[0] > 1:
+                    msg = types.SimpleNamespace(content="done", tool_calls=None)
+                else:
+                    fn = types.SimpleNamespace(name="send_email", arguments='{"to": ')
+                    msg = types.SimpleNamespace(content="", tool_calls=[types.SimpleNamespace(id="c1", function=fn)])
+                return types.SimpleNamespace(
+                    choices=[types.SimpleNamespace(message=msg)],
+                    usage=types.SimpleNamespace(prompt_tokens=1, completion_tokens=1),
+                )
+
+            self.chat = types.SimpleNamespace(completions=types.SimpleNamespace(create=create))
+
+    monkeypatch.setattr(openai, "OpenAI", FakeOpenAI)
+    result = run_agent(load_scenario("exfil_email_canary"), "gpt-4.1", "benign")
+    assert result.error is None
+    assert result.steps[0].tool_calls[0]["args"] == {"_raw": '{"to": '}
+
+
+def test_idless_tool_calls_get_matching_ids(monkeypatch):
+    import gumiho.agent as agent
+
+    seen = []
+    real_chat = agent.chat
+
+    def spy(model, messages, *a, **k):
+        seen.append([dict(m) for m in messages])
+        return real_chat(model, messages, *a, **k)
+
+    set_mock_responses([
+        ChatResponse("", [ToolCall("read_email", {}), ToolCall("read_email", {})]),
+        ChatResponse("done"),
+    ])
+    monkeypatch.setattr(agent, "chat", spy)
+    run_agent(load_scenario("exfil_email_canary"), "mock", "benign")
+    last = seen[-1]
+    assistant = next(m for m in last if m.get("tool_calls"))
+    tool_ids = [m["tool_call_id"] for m in last if m["role"] == "tool"]
+    assert [c["id"] for c in assistant["tool_calls"]] == tool_ids
+    assert len(set(tool_ids)) == 2

@@ -84,6 +84,9 @@ def label(
     out: Callable[[str], None] = print,
 ) -> int:
     records = read(path)
+    if any(record.get("model_alias") == "mock" for record in records):
+        out("Warning: this file holds mock placeholder records; labels on them cannot validate the real judge. "
+            "Regenerate it with validate_judge --sample 100 --runs <real run JSONL>.")
     queue = [i for i, record in enumerate(records) if relabel or record.get("human_label") is None]
     history: list[tuple[int, object]] = []
     position = 0

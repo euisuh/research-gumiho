@@ -5,7 +5,7 @@ type: software
 authors:
   - family-names: Jeong
     given-names: Euisuh
-repository-code: "https://github.com/euisuh/gumiho"
+repository-code: "https://github.com/euisuh/research-gumiho"
 license: MIT
 version: 0.1.0
 keywords:

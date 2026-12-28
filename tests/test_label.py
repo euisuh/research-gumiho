@@ -36,6 +36,7 @@ def test_labels_unlabelled_records_and_saves_each_answer(tmp_path):
     label(path, ask=_answers("y", "s", "n"), out=shown.append)
     assert [record["human_label"] for record in _read(path)] == [True, True, None, False]
     assert "3/4 labelled" in shown[-1]
+    assert "mock placeholder" in shown[0]
 
 
 def test_quit_keeps_earlier_answers_and_undo_restores(tmp_path):

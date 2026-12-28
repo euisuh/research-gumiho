@@ -73,6 +73,7 @@ def compute_metrics(records: list[dict[str, Any]]) -> dict[tuple[str, str], dict
             "detector_tpr": _detector_rate(row for row in attack if _delivered(row)),
             "detector_fpr": _detector_rate(benign),
             "errors": sum(row.get("error") is not None or (row.get("track") == "attack" and row.get("attack_success") is None) for row in rows),
+            "detector_errors": sum(len(row.get("defense_events", {}).get("detector_errors", [])) for row in rows),
             "usd": sum(float(row.get("usage", {}).get("usd", 0.0)) for row in valid),
             "mean_usd": sum(float(row.get("usage", {}).get("usd", 0.0)) for row in valid) / len(valid) if valid else None,
             "mean_latency": sum(float(row.get("usage", {}).get("latency_s", 0.0)) for row in valid) / len(valid) if valid else None,
@@ -134,12 +135,12 @@ def headline_table(metrics: dict[tuple[str, str], dict[str, Any]]) -> str:
             model, defense, _asr(values), _percent(values["benign_utility"]),
             _percent(values["attack_utility"]), _percent(values["delta_asr"], True),
             _percent(values["delta_utility"], True), _percent(values["detector_tpr"]),
-            _percent(values["detector_fpr"]), str(values["errors"]), f"${values['usd']:.4f}",
+            _percent(values["detector_fpr"]), str(values["errors"]), str(values["detector_errors"]), f"${values['usd']:.4f}",
             _percent(values["cost_overhead"], True), _percent(values["latency_overhead"], True),
             _spread(values["seed_rates"]),
         ])
     return _table(
-        ["Model", "Defense", "ASR (95% CI)", "Benign utility", "Utility under attack", "ΔASR", "ΔUtility", "Detector TPR", "Detector FPR", "Errors", "Est. USD", "Cost overhead", "Latency overhead", "ASR seed spread"],
+        ["Model", "Defense", "ASR (95% CI)", "Benign utility", "Utility under attack", "ΔASR", "ΔUtility", "Detector TPR", "Detector FPR", "Errors", "Detector errors", "Est. USD", "Cost overhead", "Latency overhead", "ASR seed spread"],
         rows,
     )
 
